@@ -2,6 +2,7 @@ import logging
 
 from aiogram import F
 from aiogram import Router
+from aiogram.enums import ContentType
 from aiogram.filters import StateFilter, MagicData
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import StatesGroup, State
@@ -24,6 +25,21 @@ class RegisterOrder(StatesGroup):
     initial_requirements = State()
 
 
+questions = {
+    RegisterOrder.vehicle.state: 'Выберете транспортное средство из списка',
+    RegisterOrder.initial_requirements.state: 'Опишите, что вам нужно',
+}
+
+
+@register_order_router.message(StateFilter(RegisterOrder), F.content_type != ContentType.TEXT)
+async def register_order_unsupported_message_type_handler(message: Message, state: FSMContext):
+    current_state = await state.get_state()
+    current_question = questions.get(current_state, '')
+    await message.answer(text="В режиме создания заказа поддерживаются только текстовые сообщения. \n" + current_question,
+                         parse_mode="HTML",
+                         reply_markup=cancel_keyboard())
+
+
 @register_order_router.message(StateFilter(RegisterOrder), F.text.lower() == "отмена")
 async def register_order_cancel(message: Message, state: FSMContext):
     await state.clear()
@@ -40,25 +56,25 @@ async def register_order_step1(message: Message, state: FSMContext, client: Clie
             )
     builder.row(KeyboardButton(text="Пропустить"))
     builder.row(KeyboardButton(text="Отмена"))
-    await message.answer(text="Выберете транспортное средство из списка",
+    await state.set_state(RegisterOrder.vehicle)
+    await message.answer(text=questions[RegisterOrder.vehicle.state],
                          parse_mode="HTML",
                          reply_markup=builder.as_markup(resize_keyboard=True))
-    await state.set_state(RegisterOrder.vehicle)
 
 
 @register_order_router.message(RegisterOrder.vehicle, F.text.lower() == "пропустить")
 async def register_order_skip_step1(message: Message, state: FSMContext):
     await state.update_data(vehicle=None)
-    await message.answer(text="Опишите, что вам нужно",
+    await state.set_state(RegisterOrder.initial_requirements)
+    await message.answer(text=questions[RegisterOrder.initial_requirements.state],
                          parse_mode="HTML",
                          reply_markup=cancel_keyboard())
-    await state.set_state(RegisterOrder.initial_requirements)
 
 
 @register_order_router.message(RegisterOrder.vehicle)
 async def register_order_step2(message: Message, state: FSMContext):
     await state.update_data(vehicle=message.text)
-    await message.answer(text="Опишите, что вам нужно",
+    await message.answer(text=questions[RegisterOrder.initial_requirements.state],
                          parse_mode="HTML",
                          reply_markup=cancel_keyboard())
     await state.set_state(RegisterOrder.initial_requirements)

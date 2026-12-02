@@ -3,7 +3,8 @@ import re
 
 from aiogram import F
 from aiogram import Router
-from aiogram.filters import Command, StateFilter
+from aiogram.enums import ContentType
+from aiogram.filters import Command, StateFilter, MagicData
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import StatesGroup, State
 from aiogram.fsm.state import default_state
@@ -15,11 +16,27 @@ from services.clients_service import ClientsService
 
 logger = logging.getLogger(__name__)
 register_client_router = Router()
+register_client_router.message.filter(MagicData(~F.client))
 
 
 class RegisterClient(StatesGroup):
     name = State()
     phone = State()
+
+
+questions = {
+    RegisterClient.name.state: 'Представьтесь, пожалуйста',
+    RegisterClient.phone.state: 'Укажите телефон для связи в формате +7(десять цифр)',
+}
+
+
+@register_client_router.message(StateFilter(RegisterClient), F.content_type != ContentType.TEXT)
+async def register_client_unsupported_message_type_handler(message: Message, state: FSMContext):
+    current_state = await state.get_state()
+    current_question = questions.get(current_state, '')
+    await message.answer(text="В режиме регистрации клиента поддерживаются только текстовые сообщения. \n" + current_question,
+                         parse_mode="HTML",
+                         reply_markup=cancel_keyboard())
 
 
 @register_client_router.message(StateFilter(None), Command("register"))
@@ -31,7 +48,7 @@ async def register_client_step1(message: Message, state: FSMContext, client: Cli
                              reply_markup=default_keyboard(True))
         return
     await state.set_state(RegisterClient.name)
-    await message.answer(text="Представьтесь, пожалуйста",
+    await message.answer(text=questions[RegisterClient.name.state],
                          reply_markup=cancel_keyboard())
 
 
@@ -48,7 +65,7 @@ async def cancel_registration(message: Message, state: FSMContext, client: Clien
 async def register_client_step2(message: Message, state: FSMContext):
     await state.update_data(name=message.text)
     await state.set_state(RegisterClient.phone)
-    await message.answer(text="Спасибо. Теперь напишите телефон для связи в формате +7(десять цифр)",
+    await message.answer(text=questions[RegisterClient.phone.state],
                          parse_mode="HTML",
                          reply_markup=cancel_keyboard())
 
