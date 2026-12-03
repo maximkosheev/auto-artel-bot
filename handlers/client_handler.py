@@ -1,8 +1,11 @@
 import logging
 import re
+import secrets
+import string
 
 from aiogram import F
 from aiogram import Router
+from aiogram.enums import ContentType
 from aiogram.filters import Command, MagicData, StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import default_state
@@ -20,10 +23,19 @@ from services.clients_service import ClientsService
 from services.order_service import order_service
 from states import ClientProfile
 
+from config import config
+
 logger = logging.getLogger(__name__)
 
 client_router = Router()
 client_router.message.filter(MagicData(F.client))
+
+
+@client_router.message(F.content_type.not_in([ContentType.TEXT, ContentType.PHOTO]))
+async def unsupported_message_type_handler(message: Message):
+    await message.answer(text="В данный момент поддерживаются только тестовые сообщения и фото" ,
+                         parse_mode="HTML",
+                         reply_markup=keyboards.default_keyboard(True))
 
 
 @client_router.message(Command("start"))
@@ -78,6 +90,13 @@ async def cmd_profile(message: Message, client: Client):
                          f"Текущий телефон: {client.phone}",
                          reply_markup=keyboard,
                          parse_mode="HTML")
+
+
+@client_router.message(StateFilter(ClientProfile), F.content_type != ContentType.TEXT)
+async def profile_unsupported_message_type_handler(message: Message):
+    await message.answer(text="В режиме редактирования профиля поддерживаются только текстовые сообщения.",
+                         parse_mode="HTML",
+                         reply_markup=keyboards.default_keyboard(True))
 
 
 @client_router.message(StateFilter(ClientProfile), F.text.lower() == "отмена")
@@ -164,7 +183,6 @@ async def cmd_change_phone(message: Message, state: FSMContext, client:Client):
         await state.clear()
 
 
-
 @client_router.message(F.text.lower().contains('мои заказы'))
 async def cmd_orders(message: Message, client: Client):
     kb = [
@@ -189,6 +207,24 @@ async def cmd_orders(message: Message, client: Client):
 
 @client_router.message()
 async def message_to_chat(message: Message, client: Client):
+    if message.photo:
+        if len(message.photo) > config.max_photo_qty:
+            await message.answer(text=f"Максимальное количество фото в одном сообщении {config.max_photo_qty}.\n"
+                                      f"Ваше сообщение не было отправлено.",
+                                 parse_mode="HTML",
+                                 reply_markup=keyboards.default_keyboard(True))
+            return
+        if any(f.file_size is not None and f.file_size > config.max_photo_size for f in message.photo):
+            await message.answer(text=f"Одно или несколько фото превышают максимальный размер {config.max_photo_size}.\n"
+                                      f"Ваше сообщение не было отправлено.",
+                                 parse_mode="HTML",
+                                 reply_markup=keyboards.default_keyboard(True))
+            return
+        bot = message.bot
+        photos = []
+        for f in message.photo:
+            dest_filename = config.MEDIA_DIR + generate_random_filename(16)
+            photos.append(bot.download(f.file_id, dest_filename))
     chat_message = ChatMessageMapper.to_chat_message(message)
     send = await chat_service.send_chat_message(client.id, chat_message)
     if send:
@@ -209,3 +245,11 @@ async def message_to_chat_edited(message: Message):
     })
     if not updated:
         logger.warning(f"Message telegram_id: {message.message_id} was not updated")
+
+
+def generate_random_filename(length: int) -> str:
+    if length <= 0:
+        raise ValueError("Length must be greater than zero")
+
+    allowed_chars = string.ascii_letters + string.digits + "-_"
+    return ''.join(secrets.choice(allowed_chars) for _ in range(length))

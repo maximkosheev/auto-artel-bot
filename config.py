@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     REDIS_USER: str
     REDIS_USER_PASSWORD: SecretStr
 
+    MEDIA_DIR: str
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8"
@@ -68,6 +70,14 @@ class Settings(BaseSettings):
     @property
     def chat_messages_queue(self):
         return 'chat_messages'
+
+    @property
+    def max_photo_qty(self):
+        return 3
+
+    @property
+    def max_photo_size(self):
+        return 2097152
 
 
 config = Settings()
