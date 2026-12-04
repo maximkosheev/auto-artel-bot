@@ -1,8 +1,13 @@
+import asyncio
 import logging
 import re
+import secrets
+import string
+from collections import defaultdict
 
 from aiogram import F
 from aiogram import Router
+from aiogram.enums import ContentType
 from aiogram.filters import Command, MagicData, StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import default_state
@@ -11,8 +16,9 @@ from aiogram.types import Message
 
 import keyboards
 import utils
-from config import PROJECT_NAME
+from config import PROJECT_NAME, config
 from mappers.chat_message_mapper import ChatMessageMapper
+from models.chat import ChatMessage
 from models.client import Client
 from services.cache_service import cache_service
 from services.chat_service import chat_service
@@ -24,6 +30,13 @@ logger = logging.getLogger(__name__)
 
 client_router = Router()
 client_router.message.filter(MagicData(F.client))
+
+
+@client_router.message(F.content_type.not_in([ContentType.TEXT, ContentType.PHOTO]))
+async def unsupported_message_type_handler(message: Message):
+    await message.answer(text="В данный момент поддерживаются только тестовые сообщения и фото",
+                         parse_mode="HTML",
+                         reply_markup=keyboards.default_keyboard(True))
 
 
 @client_router.message(Command("start"))
@@ -80,6 +93,13 @@ async def cmd_profile(message: Message, client: Client):
                          parse_mode="HTML")
 
 
+@client_router.message(StateFilter(ClientProfile), F.content_type != ContentType.TEXT)
+async def profile_unsupported_message_type_handler(message: Message):
+    await message.answer(text="В режиме редактирования профиля поддерживаются только текстовые сообщения.",
+                         parse_mode="HTML",
+                         reply_markup=keyboards.default_keyboard(True))
+
+
 @client_router.message(StateFilter(ClientProfile), F.text.lower() == "отмена")
 async def cmd_change_profile_cancel(message: Message, state: FSMContext, client: Client):
     await state.clear()
@@ -89,7 +109,7 @@ async def cmd_change_profile_cancel(message: Message, state: FSMContext, client:
 
 
 @client_router.message(StateFilter(None), default_state, F.text.lower() == 'изменить имя')
-async def cmd_change_name_init(message: Message, state: FSMContext, client:Client):
+async def cmd_change_name_init(message: Message, state: FSMContext, client: Client):
     await state.set_state(ClientProfile.change_name)
     await message.answer("Представьтесь, пожалуйста",
                          parse_mode='HTML',
@@ -97,7 +117,7 @@ async def cmd_change_name_init(message: Message, state: FSMContext, client:Clien
 
 
 @client_router.message(ClientProfile.change_name)
-async def cmd_change_name(message: Message, state: FSMContext, client:Client):
+async def cmd_change_name(message: Message, state: FSMContext, client: Client):
     await state.update_data(name=message.text)
     try:
         service = ClientsService()
@@ -123,7 +143,7 @@ async def cmd_change_name(message: Message, state: FSMContext, client:Client):
 
 
 @client_router.message(StateFilter(None), default_state, F.text.lower() == 'изменить телефон')
-async def cmd_change_phone_init(message: Message, state: FSMContext, client:Client):
+async def cmd_change_phone_init(message: Message, state: FSMContext, client: Client):
     await state.set_state(ClientProfile.change_phone)
     await message.answer("Укажите телефон для связи в формате +7XXXXXXXXXX(десять цифр)",
                          parse_mode='HTML',
@@ -131,7 +151,7 @@ async def cmd_change_phone_init(message: Message, state: FSMContext, client:Clie
 
 
 @client_router.message(ClientProfile.change_phone)
-async def cmd_change_phone(message: Message, state: FSMContext, client:Client):
+async def cmd_change_phone(message: Message, state: FSMContext, client: Client):
     phone_match = re.match("^\\+7\\d{10}$", message.text)
     if not phone_match:
         return await message.answer("Неверный формат. Введите номер телефона в формате +7XXXXXXXXXX(десять цифр)",
@@ -164,7 +184,6 @@ async def cmd_change_phone(message: Message, state: FSMContext, client:Client):
         await state.clear()
 
 
-
 @client_router.message(F.text.lower().contains('мои заказы'))
 async def cmd_orders(message: Message, client: Client):
     kb = [
@@ -187,7 +206,92 @@ async def cmd_orders(message: Message, client: Client):
                              reply_markup=keyboard)
 
 
-@client_router.message()
+_album_data: dict[tuple[int, str], list[Message]] = defaultdict(list)
+_album_tasks: dict[tuple[int, str], asyncio.Task] = {}
+
+
+@client_router.message(F.photo & F.media_group_id)
+async def album_message_handler(message: Message, client: Client):
+    key = (message.chat.id, message.media_group_id)
+    _album_data[key].append(message)
+
+    task = _album_tasks.get(key, None)
+    if task:
+        task.cancel()
+
+    _album_tasks[key] = asyncio.create_task(wait_album(key, client))
+
+
+@client_router.message(F.photo & ~F.media_group_id)
+async def single_photo_message_handler(message: Message, client: Client):
+    chat_message = await prepare_photo(message)
+    sent = False
+    if chat_message:
+        sent = await chat_service.send_chat_message(client.id, chat_message)
+
+    if sent:
+        if cache_service.check_and_set_client_chat_auto_answer_marker(message.from_user.id):
+            await message.answer(text="Ваше сообщение отправлено администратору. Скоро Вам ответят, ожидайте.",
+                                 parse_mode="HTML",
+                                 reply_markup=keyboards.default_keyboard(True))
+    else:
+        await message.answer("Не удалось отправить сообщение администратору. Попробуйте позже.",
+                             parse_mode="HTML",
+                             reply_markup=keyboards.default_keyboard(True))
+
+
+async def wait_album(key: tuple[int, str], client: Client) -> None:
+    await asyncio.sleep(2)  # wait for 2 seconds for more messages of album
+    messages = _album_data.pop(key, [])
+    _album_tasks.pop(key, None)
+
+    if messages:
+        messages.sort(key=lambda m: m.message_id)
+        await send_album(messages, client)
+
+
+async def send_album(messages: list[Message], client: Client) -> None:
+    if len(messages) == 0:
+        return
+
+    all_sent = True
+    logger.info(f"Start sending album with {len(messages)} photos")
+    for m in messages:
+        if m.photo:
+            chat_message = await prepare_photo(m)
+            if chat_message:
+                sent = await chat_service.send_chat_message(client.id, chat_message)
+            else:
+                sent = False
+            all_sent &= sent
+
+    major_message = messages[0]
+
+    if all_sent:
+        if not cache_service.check_and_set_client_chat_auto_answer_marker(major_message.from_user.id):
+            await major_message.answer(text="Ваше сообщение отправлено администратору. Скоро Вам ответят, ожидайте.",
+                                       parse_mode="HTML",
+                                       reply_markup=keyboards.default_keyboard(True))
+    else:
+        await major_message.answer("Не удалось отправить сообщение администратору. Попробуйте позже.",
+                                   parse_mode="HTML",
+                                   reply_markup=keyboards.default_keyboard(True))
+
+
+async def prepare_photo(message: Message) -> ChatMessage | None:
+    bot = message.bot
+    dest_path = config.media_dir + generate_random_filename(16)
+    try:
+        logger.debug(f"Attempt to download photo with highest resolution to {dest_path}")
+        await bot.download(message.photo[-1].file_id, dest_path)
+        logger.debug(f"Photo {dest_path} downloaded successfully")
+        return ChatMessageMapper.to_chat_message(message, dest_path)
+    except Exception as e:
+        logger.error(f"Error while downloading photo {dest_path} {e}")
+        return None
+
+
+@client_router.message(F.text)
 async def message_to_chat(message: Message, client: Client):
     chat_message = ChatMessageMapper.to_chat_message(message)
     send = await chat_service.send_chat_message(client.id, chat_message)
@@ -202,10 +306,19 @@ async def message_to_chat(message: Message, client: Client):
                              reply_markup=keyboards.default_keyboard(True))
 
 
-@client_router.edited_message()
+@client_router.edited_message(F.text)
 async def message_to_chat_edited(message: Message):
     updated = await chat_service.update_chat_message(message_telegram_id=message.message_id, data={
         'text': message.text
     })
     if not updated:
         logger.warning(f"Message telegram_id: {message.message_id} was not updated")
+
+
+def generate_random_filename(length: int) -> str:
+    """Generate a random filename-safe string."""
+    if length <= 0:
+        raise ValueError("Length must be greater than zero")
+
+    allowed_chars = string.ascii_letters + string.digits + "-_"
+    return ''.join(secrets.choice(allowed_chars) for _ in range(length))

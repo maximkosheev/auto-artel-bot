@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     REDIS_USER: str
     REDIS_USER_PASSWORD: SecretStr
 
+    MEDIA_DIR: str
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8"
@@ -68,6 +70,10 @@ class Settings(BaseSettings):
     @property
     def chat_messages_queue(self):
         return 'chat_messages'
+
+    @property
+    def media_dir(self):
+        return self.MEDIA_DIR if self.MEDIA_DIR.endswith("/") else f"{self.MEDIA_DIR}/"
 
 
 config = Settings()
