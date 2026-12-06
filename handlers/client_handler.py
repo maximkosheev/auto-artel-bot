@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import logging
 import re
 import secrets
@@ -16,7 +17,7 @@ from aiogram.types import Message
 
 import keyboards
 import utils
-from config import PROJECT_NAME, config
+from config import PROJECT_NAME
 from mappers.chat_message_mapper import ChatMessageMapper
 from models.chat import ChatMessage
 from models.client import Client
@@ -280,14 +281,18 @@ async def send_album(messages: list[Message], client: Client) -> None:
 
 async def prepare_photo(message: Message) -> ChatMessage | None:
     bot = message.bot
-    dest_path = config.media_dir + generate_random_filename(16)
+    photo = message.photo[-1]
     try:
-        logger.debug(f"Attempt to download photo with highest resolution to {dest_path}")
-        await bot.download(message.photo[-1].file_id, dest_path)
-        logger.debug(f"Photo {dest_path} downloaded successfully")
-        return ChatMessageMapper.to_chat_message(message, dest_path)
+        logger.debug(f"Attempt to download photo with highest resolution, file_id: {photo.file_id}")
+        buffer = await bot.download(photo.file_id)
+        if buffer is None:
+            raise RuntimeError("Download did not return buffer")
+        logger.debug(f"Photo has been downloaded successfully")
+        encoded_bytes = base64.b64encode(buffer.read())
+        buffer.close()
+        return ChatMessageMapper.to_chat_message(message, encoded_bytes)
     except Exception as e:
-        logger.error(f"Error while downloading photo {dest_path} {e}")
+        logger.error(f"Error while downloading photo file_id: {photo.file_id} {e}")
         return None
 
 
