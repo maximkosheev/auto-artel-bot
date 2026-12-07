@@ -5,8 +5,10 @@ from typing import Optional, Dict
 
 import aiohttp
 import jwt
+from pydantic import BaseModel
 
 from config import config
+from models import LoggerableModel
 
 logger = logging.getLogger(__name__)
 
@@ -136,7 +138,11 @@ class JWTAuthInterceptor:
         headers = kwargs.get('headers', {})
         kwargs['headers'] = self._inject_auth_header(headers)
 
-        logger.debug(f"Send request: {kwargs}")
+        log_request(url, method, **kwargs)
+
+        json = kwargs.get('json')
+        if json and isinstance(json, BaseModel):
+            kwargs['json'] = json.model_dump()
 
         try:
             response = await self.session.request(method, url, **kwargs)
@@ -176,6 +182,19 @@ class JWTAuthInterceptor:
 
     async def patch(self, url: str, **kwargs) -> aiohttp.ClientResponse:
         return await self.request('PATCH', url, **kwargs)
+
+
+def log_request(url, method, **kwargs):
+    logger.debug(f"Request {method} {url}")
+    logger.debug(f"Request params: {kwargs.get('params')}")
+    request_body = kwargs.get('body')
+    if request_body is not None:
+        if isinstance(request_body, LoggerableModel):
+            logger.debug(f"Request body: {request_body.get_log_str()}")
+        else:
+            logger.debug(f"Raw request body: {request_body}")
+    else:
+        logger.debug("Request body: not supplied")
 
 
 jwt_auth_interceptor = JWTAuthInterceptor()
