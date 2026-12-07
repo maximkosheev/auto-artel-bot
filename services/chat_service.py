@@ -2,7 +2,7 @@ import logging
 from typing import Optional
 
 from config import config
-from models.chat import ChatMessage
+from models.chat import ChatMessage, CreateChatMessageRequest
 from services.admin_service import jwt_auth_interceptor
 
 logger = logging.getLogger(__name__)
@@ -17,10 +17,11 @@ class ChatService:
         self.auth_client = jwt_auth_interceptor
 
     async def send_chat_message(self, client_id, chat_message: ChatMessage):
-        resp = await self.auth_client.post(CHAT_MESSAGE_PATH, json={
-            'client_id': client_id,
-            'message': chat_message.model_dump()
-        })
+        request = CreateChatMessageRequest()
+        request.client_id = client_id
+        request.message = chat_message
+
+        resp = await self.auth_client.post(CHAT_MESSAGE_PATH, json=request)
 
         if resp.status == 201:
             return True
