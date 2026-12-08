@@ -5,8 +5,10 @@ from typing import Optional, Dict
 
 import aiohttp
 import jwt
+from pydantic import BaseModel
 
 from config import config
+from models import LoggerableModel
 
 logger = logging.getLogger(__name__)
 
@@ -71,7 +73,7 @@ class JWTAuthInterceptor:
                     logger.warning(f"Logging is failed with status code: {response.status}")
                     return False
         except Exception as ex:
-            logger.error(f"Loging request failed: {ex}")
+            logger.error(f"Loging request failed", exc_info=True)
             return False
 
     async def _refresh_access_token(self) -> bool:
@@ -94,7 +96,7 @@ class JWTAuthInterceptor:
                     logger.warning(f"Refresh token failed with status {response.status}")
                     return await self._login()
         except Exception as ex:
-            logger.error(f"Refresh request failed: {ex}")
+            logger.error(f"Refresh request failed", exc_info=True)
             return await self._login()
 
     async def _ensure_token_available(self) -> bool:
@@ -136,7 +138,16 @@ class JWTAuthInterceptor:
         headers = kwargs.get('headers', {})
         kwargs['headers'] = self._inject_auth_header(headers)
 
-        logger.debug(f"Send request: {kwargs}")
+        log_request(url, method, **kwargs)
+
+        body = kwargs.pop('body', None)
+        if body:
+            if isinstance(body, BaseModel):
+                kwargs['json'] = body.model_dump(exclude_unset=True)
+            elif isinstance(body, dict):
+                kwargs['json'] = body
+            else:
+                raise TypeError('Unknown body type. Must be pydantic.BaseModel or dict')
 
         try:
             response = await self.session.request(method, url, **kwargs)
@@ -159,7 +170,7 @@ class JWTAuthInterceptor:
         except aiohttp.ClientError:
             raise
         except Exception as ex:
-            logger.error(f"Request failed with unexpected error: {ex}")
+            logger.error(f"Request failed with unexpected error", exc_info=True)
             raise aiohttp.ClientError(f"Request failed: {ex}")
 
     async def get(self, url: str, **kwargs) -> aiohttp.ClientResponse:
@@ -176,6 +187,19 @@ class JWTAuthInterceptor:
 
     async def patch(self, url: str, **kwargs) -> aiohttp.ClientResponse:
         return await self.request('PATCH', url, **kwargs)
+
+
+def log_request(url, method, **kwargs):
+    logger.debug(f"Request {method} {url}")
+    logger.debug(f"Request params: {kwargs.get('params')}")
+    request_body = kwargs.get('body')
+    if request_body is not None:
+        if isinstance(request_body, LoggerableModel):
+            logger.debug(f"Request body: {request_body.get_log_str()}")
+        else:
+            logger.debug(f"Raw request body: {request_body}")
+    else:
+        logger.debug("Request body: not supplied")
 
 
 jwt_auth_interceptor = JWTAuthInterceptor()

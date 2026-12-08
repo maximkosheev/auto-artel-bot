@@ -4,10 +4,48 @@ from unittest.mock import patch, AsyncMock
 from aiohttp import ClientResponse
 
 from exceptions import AutoArtelHttpException
-from services.clients_service import ClientsService, DETAIL_PATH
+from models.client import CreateClientRequest, UpdateProfileRequest
+from services.clients_service import (
+    ClientsService,
+    DETAIL_PATH,
+    REGISTER_PATH,
+    UPDATE_PROFILE_PATH,
+)
 
 
 class TestClientService(unittest.IsolatedAsyncioTestCase):
+
+    @patch("services.clients_service.JWTAuthInterceptor", new=AsyncMock)
+    async def test_register(self):
+        service = ClientsService()
+        mock_auth_client = service.auth_client
+        mock_response = AsyncMock(spec=ClientResponse)
+        mock_response.status = 201
+        mock_auth_client.post.return_value = mock_response
+        request = CreateClientRequest(name="Client", phone="79999999999", telegram_id=123)
+
+        result = await service.register(request)
+
+        mock_auth_client.post.assert_called_once_with(REGISTER_PATH, body=request)
+        self.assertTrue(result)
+
+    @patch("services.clients_service.JWTAuthInterceptor", new=AsyncMock)
+    async def test_update_profile(self):
+        service = ClientsService()
+        mock_auth_client = service.auth_client
+        mock_response = AsyncMock(spec=ClientResponse)
+        mock_response.status = 200
+        mock_auth_client.patch.return_value = mock_response
+        request = UpdateProfileRequest(name="New name")
+
+        result = await service.update_profile(7, request)
+
+        mock_auth_client.patch.assert_called_once_with(
+            UPDATE_PROFILE_PATH,
+            path_params={"pk": 7},
+            body=request,
+        )
+        self.assertTrue(result)
 
     @patch("services.clients_service.JWTAuthInterceptor", new=AsyncMock)
     async def test_get_by_telegram_id(self):

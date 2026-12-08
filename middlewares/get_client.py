@@ -20,7 +20,7 @@ class GetClientMiddleware(BaseMiddleware):
             data['client'] = await service.get_by_telegram_id(telegram_id)
             logger.info(f"Client: {data['client']}")
         except Exception as ex:
-            logger.error("Failed to get client by telegram_id", exc_info=ex)
+            logger.error("Failed to get client by telegram_id", exc_info=True)
             data['server_error'] = True
         finally:
             return await handler(event, data)

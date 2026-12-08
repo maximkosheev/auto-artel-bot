@@ -6,11 +6,28 @@ from datetime import datetime, timezone
 from aiohttp import ClientResponse
 
 from models.client import Client
-from models.order import Order
-from services.order_service import OrderService, LIST_PATH
+from models.order import CreateOrderRequest, Order
+from services.order_service import OrderService, LIST_PATH, REGISTER_PATH
 
 
 class TestOrderService(unittest.IsolatedAsyncioTestCase):
+
+    @patch("services.order_service.JWTAuthInterceptor", new=AsyncMock)
+    async def test_register(self):
+        service = OrderService()
+        mock_auth_client = service.auth_client
+        mock_response = AsyncMock(spec=ClientResponse)
+        mock_response.status = 201
+        mock_auth_client.post.return_value = mock_response
+        client = Client.model_construct(id=1)
+
+        result = await service.register(client, {"initial_requirements": "Oil filter"})
+
+        mock_auth_client.post.assert_called_once_with(
+            REGISTER_PATH,
+            body=CreateOrderRequest(client_id=1, initial_requirements="Oil filter"),
+        )
+        self.assertTrue(result)
 
     @patch("services.order_service.JWTAuthInterceptor", new=AsyncMock)
     async def test_get_all_with_fully_filled_order(self):

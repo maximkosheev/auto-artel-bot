@@ -102,7 +102,7 @@ async def register_order_complete(message: Message, state: FSMContext, client: C
         else:
             raise RuntimeError("Заказ не зарегистрирован")
     except Exception as ex:
-        logger.error("Failed to register new order", exc_info=ex)
+        logger.error("Failed to register new order", exc_info=True)
         await message.answer(text="При создании заказа возникла ошибка.",
                              parse_mode="HTML",
                              reply_markup=default_keyboard(True))

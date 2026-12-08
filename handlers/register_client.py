@@ -11,7 +11,7 @@ from aiogram.fsm.state import default_state
 from aiogram.types import Message
 
 from keyboards import cancel_keyboard, default_keyboard
-from models.client import Client
+from models.client import Client, CreateClientRequest
 from services.clients_service import ClientsService
 
 logger = logging.getLogger(__name__)
@@ -80,11 +80,12 @@ async def register_client_complete(message: Message, state: FSMContext):
     try:
         service = ClientsService()
         register_data = await state.get_data()
-        registered = await service.register(client={
-            "name": register_data["name"],
-            "phone": register_data["phone"],
-            "telegram_id": message.from_user.id
-        })
+        request = CreateClientRequest(
+            name=register_data["name"],
+            phone=register_data["phone"],
+            telegram_id=message.from_user.id
+        )
+        registered = await service.register(client=request)
         if registered:
             await message.answer(text="Спасибо за регистрацию!\n"
                                       "Для продолжения работы воспользуйтесь меню это бота",
@@ -95,7 +96,7 @@ async def register_client_complete(message: Message, state: FSMContext):
                                       "Обратитесь к администратору",
                                  parse_mode="HTML")
     except Exception as ex:
-        logger.error("Failed to register new client", exc_info=ex)
+        logger.error("Failed to register new client", exc_info=True)
         await message.answer(text="При регистрации случилась ошибка.")
     finally:
         await state.clear()
