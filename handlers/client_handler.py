@@ -3,6 +3,7 @@ import re
 
 from aiogram import F
 from aiogram import Router
+from aiogram.enums import ContentType
 from aiogram.filters import Command, MagicData, StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import default_state
@@ -24,6 +25,13 @@ logger = logging.getLogger(__name__)
 
 client_router = Router()
 client_router.message.filter(MagicData(F.client))
+
+
+@client_router.message(F.content_type.not_in([ContentType.TEXT, ContentType.PHOTO]))
+async def unsupported_message_type_handler(message: Message):
+    await message.answer(text="В данный момент поддерживаются только тестовые сообщения и фото" ,
+                         parse_mode="HTML",
+                         reply_markup=keyboards.default_keyboard(True))
 
 
 @client_router.message(Command("start"))
@@ -78,6 +86,13 @@ async def cmd_profile(message: Message, client: Client):
                          f"Текущий телефон: {client.phone}",
                          reply_markup=keyboard,
                          parse_mode="HTML")
+
+
+@client_router.message(StateFilter(ClientProfile), F.content_type != ContentType.TEXT)
+async def profile_unsupported_message_type_handler(message: Message):
+    await message.answer(text="В режиме редактирования профиля поддерживаются только текстовые сообщения.",
+                         parse_mode="HTML",
+                         reply_markup=keyboards.default_keyboard(True))
 
 
 @client_router.message(StateFilter(ClientProfile), F.text.lower() == "отмена")
@@ -162,7 +177,6 @@ async def cmd_change_phone(message: Message, state: FSMContext, client:Client):
                              reply_markup=keyboards.default_keyboard(True))
     finally:
         await state.clear()
-
 
 
 @client_router.message(F.text.lower().contains('мои заказы'))
