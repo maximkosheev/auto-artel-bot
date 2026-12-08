@@ -3,7 +3,7 @@ from typing import Dict, Any
 
 from config import config
 from models.client import Client
-from models.order import Order
+from models.order import Order, CreateOrderRequest
 from services.admin_service import JWTAuthInterceptor
 
 logger = logging.getLogger(__name__)
@@ -30,10 +30,11 @@ class OrderService:
             return None
 
     async def register(self, client: Client, order: Dict[str, Any]) -> bool:
-        resp = await self.auth_client.post(REGISTER_PATH, json={
-            'client_id': client.id,
-            'initial_requirements': order['initial_requirements']
-        })
+        request = CreateOrderRequest(
+            client_id=client.id,
+            initial_requirements=order['initial_requirements']
+        )
+        resp = await self.auth_client.post(REGISTER_PATH, body=request)
 
         if resp.status == 201:
             return True

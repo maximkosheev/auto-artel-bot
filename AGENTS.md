@@ -52,3 +52,5 @@ Act as a senior Python/aiogram 3 async developer, an API/integration engineer, a
 ## Review checklist
 
 Before completing a code change, inspect the diff for compatibility, input validation, API/queue payload shape, async blocking/resource cleanup, log privacy, and authorization. Add or update focused tests and report any existing failures rather than hiding them. Keep [ARCHITECTURE.md](ARCHITECTURE.md) and [BACKEND.md](BACKEND.md) synchronized when implementation details change.
+
+When reporting code review findings, assign each finding a unique identifier (for example, `F-001`, `F-002`) and include it in the finding heading so it can be referenced in follow-up discussion. Keep identifiers unique within that review.

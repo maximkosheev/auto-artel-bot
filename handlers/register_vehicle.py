@@ -11,6 +11,7 @@ from aiogram.fsm.state import default_state
 from aiogram.types import Message
 
 from keyboards import cancel_keyboard, skip_and_cancel_keyboard, default_keyboard
+from models.client import CreateVehicleRequest, Vehicle
 from services.vehicle_service import VehicleService
 
 logger = logging.getLogger(__name__)
@@ -94,14 +95,17 @@ async def register_vehicle_complete(message: Message, state: FSMContext):
     try:
         service = VehicleService()
         register_data = await state.get_data()
-        registered = await service.register(
+        request = CreateVehicleRequest(
             client_telegram_id=message.from_user.id,
-            vehicle={
-                "manufacture": register_data["manufacture"],
-                "model": register_data["model"],
-                "year": register_data["year"],
-                "vin": register_data["vin"]
-            })
+            vehicle=Vehicle(
+                manufacture=register_data["manufacture"],
+                model=register_data["model"],
+                year=register_data["year"],
+                vin=register_data["vin"]
+            )
+        )
+        registered = await service.register(request)
+
         if registered:
             await message.answer(text="Новое транспортное средство зарегистрировано",
                                  parse_mode="HTML",
@@ -109,7 +113,7 @@ async def register_vehicle_complete(message: Message, state: FSMContext):
         else:
             raise RuntimeError("Транспортное средство не зарегистрировано")
     except Exception as ex:
-        logger.error("Failed to register new vehicle", exc_info=ex)
+        logger.error("Failed to register new vehicle", exc_info=True)
         await message.answer(text="При регистрации транспортного средства возникла ошибка.",
                              parse_mode="HTML",
                              reply_markup=default_keyboard(True))

@@ -73,7 +73,7 @@ class JWTAuthInterceptor:
                     logger.warning(f"Logging is failed with status code: {response.status}")
                     return False
         except Exception as ex:
-            logger.error(f"Loging request failed: {ex}")
+            logger.error(f"Loging request failed", exc_info=True)
             return False
 
     async def _refresh_access_token(self) -> bool:
@@ -96,7 +96,7 @@ class JWTAuthInterceptor:
                     logger.warning(f"Refresh token failed with status {response.status}")
                     return await self._login()
         except Exception as ex:
-            logger.error(f"Refresh request failed: {ex}")
+            logger.error(f"Refresh request failed", exc_info=True)
             return await self._login()
 
     async def _ensure_token_available(self) -> bool:
@@ -140,9 +140,14 @@ class JWTAuthInterceptor:
 
         log_request(url, method, **kwargs)
 
-        json = kwargs.get('json')
-        if json and isinstance(json, BaseModel):
-            kwargs['json'] = json.model_dump()
+        body = kwargs.pop('body', None)
+        if body:
+            if isinstance(body, BaseModel):
+                kwargs['json'] = body.model_dump(exclude_unset=True)
+            elif isinstance(body, dict):
+                kwargs['json'] = body
+            else:
+                raise TypeError('Unknown body type. Must be pydantic.BaseModel or dict')
 
         try:
             response = await self.session.request(method, url, **kwargs)
@@ -165,7 +170,7 @@ class JWTAuthInterceptor:
         except aiohttp.ClientError:
             raise
         except Exception as ex:
-            logger.error(f"Request failed with unexpected error: {ex}")
+            logger.error(f"Request failed with unexpected error", exc_info=True)
             raise aiohttp.ClientError(f"Request failed: {ex}")
 
     async def get(self, url: str, **kwargs) -> aiohttp.ClientResponse:

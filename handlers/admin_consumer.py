@@ -5,6 +5,7 @@ from aiogram.types import InlineKeyboardButton
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from config import config
+from models.chat import UpdateChatMessageRequest
 from models.notices import AutomaticNotice, ChatNotice, AutomaticNoticeType
 from services.chat_service import ChatService
 
@@ -41,7 +42,7 @@ class AdminConsumer:
                             case AutomaticNoticeType.ORDER_ACTION_REQUIRED:
                                 await self.handle_action_required_notice(notice)
                     except Exception as e:
-                        logger.error("Error occurred while process notice from automatic_notice queue:", exc_info=e)
+                        logger.error("Error occurred while process notice from automatic_notice queue:", exc_info=True)
 
     async def handle_action_required_notice(self, notice):
         if 'details' in notice.data and 'link' in notice.data['details']:
@@ -86,9 +87,10 @@ class AdminConsumer:
                                 reply_to_message_id=incoming_message.reply_to_telegram_id
                             )
                             chat_service = ChatService()
+                            update_request = UpdateChatMessageRequest(telegram_id=msg.message_id)
+                            # Отправляем идентификатор только что созданного сообщения обратно с CRM.
+                            # CRM пропишет его в БД
                             await chat_service.update_chat_message(message_id=incoming_message.id,
-                                                                   data={
-                                                                       'telegram_id': msg.message_id
-                                                                   })
+                                                                   data=update_request)
                     except Exception as e:
-                        logger.error("Error occurred while process notice from 'chat_messages' queue:", e)
+                        logger.error("Error occurred while process notice from 'chat_messages' queue:", exc_info=True)

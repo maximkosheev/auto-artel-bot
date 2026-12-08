@@ -2,8 +2,6 @@ import asyncio
 import base64
 import logging
 import re
-import secrets
-import string
 from collections import defaultdict
 
 from aiogram import F
@@ -19,8 +17,8 @@ import keyboards
 import utils
 from config import PROJECT_NAME
 from mappers.chat_message_mapper import ChatMessageMapper
-from models.chat import ChatMessage
-from models.client import Client
+from models.chat import ChatMessage, UpdateChatMessageRequest
+from models.client import Client, UpdateProfileRequest
 from services.cache_service import cache_service
 from services.chat_service import chat_service
 from services.clients_service import ClientsService
@@ -123,9 +121,8 @@ async def cmd_change_name(message: Message, state: FSMContext, client: Client):
     try:
         service = ClientsService()
         profile_data = await state.get_data()
-        updated = await service.update_profile(client.id, profile={
-            'name': profile_data['name']
-        })
+        request = UpdateProfileRequest(name = profile_data['name'])
+        updated = await service.update_profile(client.id, profile=request)
         if updated:
             await message.answer('Ваше имя успешно изменено',
                                  parse_mode='HTML',
@@ -135,7 +132,7 @@ async def cmd_change_name(message: Message, state: FSMContext, client: Client):
                                  parse_mode='HTML',
                                  reply_markup=keyboards.default_keyboard(True))
     except Exception as ex:
-        logger.error("Failed to update client profile", exc_info=ex)
+        logger.error("Failed to update client profile", exc_info=True)
         await message.answer("При обновлении профиля случилась ошибка. Попробуйте ещё раз позже.",
                              parse_mode='HTML',
                              reply_markup=keyboards.default_keyboard(True))
@@ -163,9 +160,8 @@ async def cmd_change_phone(message: Message, state: FSMContext, client: Client):
     try:
         service = ClientsService()
         profile_data = await state.get_data()
-        updated = await service.update_profile(client.id, profile={
-            'phone': profile_data['phone']
-        })
+        request = UpdateProfileRequest(phone=profile_data['phone'])
+        updated = await service.update_profile(client.id, profile=request)
         if updated:
             await message.answer('Номер телефона успешно изменено',
                                  parse_mode='HTML',
@@ -177,7 +173,7 @@ async def cmd_change_phone(message: Message, state: FSMContext, client: Client):
                                  parse_mode='HTML',
                                  reply_markup=keyboards.default_keyboard(True))
     except Exception as ex:
-        logger.error("Failed to update client profile", exc_info=ex)
+        logger.error("Failed to update client profile", exc_info=True)
         await message.answer("При обновлении профиля случилась ошибка. Попробуйте ещё раз позже.",
                              parse_mode='HTML',
                              reply_markup=keyboards.default_keyboard(True))
@@ -292,7 +288,7 @@ async def prepare_photo(message: Message) -> ChatMessage | None:
         buffer.close()
         return ChatMessageMapper.to_chat_message(message, encoded_bytes)
     except Exception as e:
-        logger.error(f"Error while downloading photo file_id: {photo.file_id} {e}")
+        logger.error(f"Error while downloading photo file_id: {photo.file_id}", exc_info=True)
         return None
 
 
@@ -313,17 +309,7 @@ async def message_to_chat(message: Message, client: Client):
 
 @client_router.edited_message(F.text)
 async def message_to_chat_edited(message: Message):
-    updated = await chat_service.update_chat_message(message_telegram_id=message.message_id, data={
-        'text': message.text
-    })
+    request = UpdateChatMessageRequest(text=message.text)
+    updated = await chat_service.update_chat_message(message_telegram_id=message.message_id, data=request)
     if not updated:
         logger.warning(f"Message telegram_id: {message.message_id} was not updated")
-
-
-def generate_random_filename(length: int) -> str:
-    """Generate a random filename-safe string."""
-    if length <= 0:
-        raise ValueError("Length must be greater than zero")
-
-    allowed_chars = string.ascii_letters + string.digits + "-_"
-    return ''.join(secrets.choice(allowed_chars) for _ in range(length))

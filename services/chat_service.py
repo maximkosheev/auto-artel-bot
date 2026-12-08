@@ -2,7 +2,7 @@ import logging
 from typing import Optional
 
 from config import config
-from models.chat import ChatMessage, CreateChatMessageRequest
+from models.chat import ChatMessage, CreateChatMessageRequest, UpdateChatMessageRequest
 from services.admin_service import jwt_auth_interceptor
 
 logger = logging.getLogger(__name__)
@@ -17,20 +17,21 @@ class ChatService:
         self.auth_client = jwt_auth_interceptor
 
     async def send_chat_message(self, client_id, chat_message: ChatMessage):
-        request = CreateChatMessageRequest()
-        request.client_id = client_id
-        request.message = chat_message
+        try:
+            request = CreateChatMessageRequest(client_id=client_id, message=chat_message)
+            resp = await self.auth_client.post(CHAT_MESSAGE_PATH, body=request)
 
-        resp = await self.auth_client.post(CHAT_MESSAGE_PATH, json=request)
-
-        if resp.status == 201:
-            return True
-        else:
-            logger.error(f"Send chat message failed with status: {resp.status}")
+            if resp.status == 201:
+                return True
+            else:
+                logger.error(f"Send chat message failed with status: {resp.status}")
+                return False
+        except Exception as ex:
+            logger.error(f"Error occurred while sending chat message", exc_info=True)
             return False
 
     async def update_chat_message(self,
-                                  data: dict,
+                                  data: UpdateChatMessageRequest,
                                   message_id: Optional[int] = None,
                                   message_telegram_id: Optional[int] = None):
         if message_id is None and message_telegram_id is None:
@@ -43,7 +44,7 @@ class ChatService:
                                                 'id': message_id,
                                                 'telegram_id': message_telegram_id
                                             },
-                                            json=data)
+                                            body=data)
 
         if resp.status == 200:
             return True

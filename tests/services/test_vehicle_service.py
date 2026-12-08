@@ -3,6 +3,7 @@ from unittest.mock import patch, AsyncMock
 
 from aiohttp import ClientResponse
 
+from models.client import CreateVehicleRequest, Vehicle
 from services.vehicle_service import VehicleService, REGISTER_PATH
 
 
@@ -18,26 +19,20 @@ class TestVehicleService(unittest.IsolatedAsyncioTestCase):
         self.mock_auth_client.post.return_value = mock_response
 
         # when
-        result = await self.service.register(
+        request = CreateVehicleRequest(
             client_telegram_id=3,
-            vehicle={
-                "manufacture": "Ford",
-                "model": "Kuga 2",
-                "year": 2013,
-                "vin": "vin"
-            }
+            vehicle=Vehicle(
+                manufacture="Ford",
+                model="Kuga 2",
+                year=2013,
+                vin="vin"
+            )
         )
+        result = await self.service.register(request)
 
         # then
         self.mock_auth_client.post.assert_called_once_with(
             REGISTER_PATH,
-            json={
-                'client_telegram_id': 3,
-                'vehicle': {
-                    'manufacture': 'Ford',
-                    'model': 'Kuga 2',
-                    'year': 2013,
-                    'vin': 'vin'
-                }
-            }
+            body=request
         )
+        self.assertTrue(result)
