@@ -4,6 +4,7 @@ from datetime import date
 
 from aiogram import F
 from aiogram import Router
+from aiogram.enums import ContentType
 from aiogram.filters import StateFilter, MagicData
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import StatesGroup, State
@@ -20,10 +21,27 @@ register_vehicle_router.message.filter(MagicData(F.client))
 
 
 class RegisterVehicle(StatesGroup):
-    manufacture = State()
-    model = State()
-    year = State()
-    vin = State()
+    manufacture = State('manufacture')
+    model = State('model')
+    year = State('year')
+    vin = State('vin')
+
+
+questions = {
+    RegisterVehicle.manufacture.state: 'Укажите производителя ТС',
+    RegisterVehicle.model.state: 'Укажите модель ТС',
+    RegisterVehicle.year.state: 'Укажите год выпуска',
+    RegisterVehicle.vin.state: 'Укажите VIN номер'
+}
+
+
+@register_vehicle_router.message(StateFilter(RegisterVehicle), F.content_type != ContentType.TEXT)
+async def register_vehicle_unsupported_message_type_handler(message: Message, state: FSMContext):
+    current_state = await state.get_state()
+    current_question = questions.get(current_state, '')
+    await message.answer(text="В режиме регистрации ТС поддерживаются только текстовые сообщения. \n" + current_question,
+                         parse_mode="HTML",
+                         reply_markup=cancel_keyboard())
 
 
 @register_vehicle_router.message(StateFilter(RegisterVehicle), F.text.lower() == "отмена")
@@ -34,17 +52,17 @@ async def register_vehicle_cancel(message: Message, state: FSMContext):
 
 @register_vehicle_router.message(default_state, F.text.lower().contains("регистрация нового тс"))
 async def register_vehicle_step1(message: Message, state: FSMContext):
-    await message.answer(text="Укажите производителя ТС",
+    await state.set_state(RegisterVehicle.manufacture)
+    await message.answer(text=questions[RegisterVehicle.manufacture.state],
                          parse_mode="HTML",
                          reply_markup=cancel_keyboard())
-    await state.set_state(RegisterVehicle.manufacture)
 
 
 @register_vehicle_router.message(RegisterVehicle.manufacture)
 async def register_vehicle_step2(message: Message, state: FSMContext):
     await state.update_data(manufacture=message.text)
     await state.set_state(RegisterVehicle.model)
-    await message.answer(text="Укажите модель ТС",
+    await message.answer(text=questions[RegisterVehicle.model.state],
                          parse_mode="HTML",
                          reply_markup=cancel_keyboard())
 
@@ -53,7 +71,7 @@ async def register_vehicle_step2(message: Message, state: FSMContext):
 async def register_vehicle_step3(message: Message, state: FSMContext):
     await state.update_data(model=message.text)
     await state.set_state(RegisterVehicle.year)
-    await message.answer(text="Укажите год выпуска",
+    await message.answer(text=questions[RegisterVehicle.year.state],
                          parse_mode="HTML",
                          reply_markup=cancel_keyboard())
 
@@ -73,7 +91,7 @@ async def register_vehicle_step4(message: Message, state: FSMContext):
 
     await state.update_data(year=year)
     await state.set_state(RegisterVehicle.vin)
-    await message.answer(text="Укажите VIN номер. \n"
+    await message.answer(text=f"{questions[RegisterVehicle.vin.state]}. \n"
                               "Если не знаете, можно пропустить этот шаг, но он очень поможет при заказах",
                          parse_mode="HTML",
                          reply_markup=skip_and_cancel_keyboard())
