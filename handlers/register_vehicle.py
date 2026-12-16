@@ -86,7 +86,13 @@ async def register_vehicle_skip_step5(message: Message, state: FSMContext):
 
 @register_vehicle_router.message(RegisterVehicle.vin)
 async def register_vehicle_step5(message: Message, state: FSMContext):
-    await state.update_data(vin=message.text)
+    pattern = re.compile("^[0-9WwEeRrTtYyUuPpAaSsDdFfGgHhJjKkLlZzXxCcVvBbNnMm]{17}$", re.RegexFlag.M)
+    if not re.match(pattern, message.text):
+        return await message.answer("Указан некорректный VIN номер",
+                                    parse_mode="HTML",
+                                    reply_markup=skip_and_cancel_keyboard())
+
+    await state.update_data(vin=message.text.upper())
     await register_vehicle_complete(message, state)
 
 
