@@ -17,7 +17,7 @@ class ChatMessage(LoggerableModel):
         return '{' + (f"\"message_telegram_id\": {self.message_telegram_id},"
                       f"\"reply_to_message_telegram_id\": {self.reply_to_message_telegram_id},"
                       f"\"text\": {self.text},"
-                      f"\"media\": [<array of {len(self.media)} items>]") + '}'
+                      f"\"media\": [<array of {len(self.media) if self.media else 0} items>]") + '}'
 
 
 class CreateChatMessageRequest(LoggerableModel):
