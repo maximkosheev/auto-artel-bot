@@ -17,7 +17,7 @@ class ChatMessage(LoggerableModel):
         return '{' + (f"\"message_telegram_id\": {self.message_telegram_id},"
                       f"\"reply_to_message_telegram_id\": {self.reply_to_message_telegram_id},"
                       f"\"text\": {self.text},"
-                      f"\"media\": [<array of {len(self.media) if self.media else 0} items>]") + '}'
+                      f"\"media\": [<array of {len(self.media) if self.media is not None else None} items>]") + '}'
 
 
 class CreateChatMessageRequest(LoggerableModel):
@@ -26,7 +26,7 @@ class CreateChatMessageRequest(LoggerableModel):
 
     def get_log_str(self):
         return '{' + (f"\"client_id\": {self.client_id}, "
-                      f"\"message\": {self.message.get_log_str()}") + '}'
+                      f"\"message\": {self.message.get_log_str() if self.message else None}") + '}'
 
 
 class UpdateChatMessageRequest(LoggerableModel):
